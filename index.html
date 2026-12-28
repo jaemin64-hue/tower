@@ -149,7 +149,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
-camera.position.set(0, 4.6, 15.5); camera.lookAt(0, 3.25, 0);
+camera.position.set(0, 4.4, 13); camera.lookAt(0, 3.25, 0);
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd9c4a0, 1.6));
 const sun = new THREE.DirectionalLight(0xfff3df, 2.2);
 sun.position.set(-5, 14, 9); sun.castShadow = true; sun.shadow.mapSize.set(1024,1024);
@@ -225,7 +225,7 @@ const ballMat = new THREE.MeshStandardMaterial({ map:ballTex, roughness:0.3 });
 }
 
 // ---- 대포 ----
-const cannon = new THREE.Group(); cannon.position.set(0, 2.15, 11.2); scene.add(cannon);
+const cannon = new THREE.Group(); cannon.position.set(0, 2.0, 7.2); cannon.scale.setScalar(0.8); scene.add(cannon);
 const barrel = new THREE.Group(); cannon.add(barrel);
 {
   const purple = new THREE.MeshStandardMaterial({color:0x6a35c9, roughness:0.35, metalness:0.2});
@@ -365,7 +365,7 @@ function shoot(){
   body.angularVelocity.set(-8, 0, 0); body.isBall = true; world.addBody(body);
   balls.push({ mesh, body, born:now });
   sfx.shoot(); vib(25);
-  barrel.position.z = 0.35; cannon.scale.set(1.06,0.94,1.06);
+  barrel.position.z = 0.35; cannon.scale.set(0.85,0.75,0.85);
   muzzlePuff(from);
   $('tip').style.opacity = 0;
 }
@@ -486,7 +486,7 @@ function frame(now){
     const age = now - f.born; if(age > 2500){ const s = Math.max(0.01, 1 - (age-2500)/600); f.mesh.scale.setScalar(s); if(age > 3100){ world.removeBody(f.body); scene.remove(f.mesh); frags.splice(i,1); } } }
   for(let i=puffs.length-1;i>=0;i--){ const p = puffs[i]; p.t += dt; const k = p.t/p.life; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(1 + k*2.5); p.m.material.opacity = 0.8*(1-k); if(k>=1){ scene.remove(p.m); puffs.splice(i,1); } }
   barrel.position.z += (0 - barrel.position.z) * Math.min(1, dt*12);
-  cannon.scale.lerp(new THREE.Vector3(1,1,1), Math.min(1, dt*10));
+  cannon.scale.lerp(new THREE.Vector3(0.8,0.8,0.8), Math.min(1, dt*10));
   if(S.state==='play' || S.state==='ending') check(now);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
