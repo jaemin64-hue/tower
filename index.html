@@ -43,7 +43,8 @@ html,body{height:100%;overflow:hidden;background:#cfe9f7;font-family:-apple-syst
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/",
   "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
 } }
 </script>
@@ -92,6 +93,12 @@ html,body{height:100%;overflow:hidden;background:#cfe9f7;font-family:-apple-syst
 <script type="module">
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const $ = id => document.getElementById(id);
 const PT = 1.9;               // 받침대 윗면 높이
@@ -143,23 +150,39 @@ const vib = p => { try{ navigator.vibrate && navigator.vibrate(p); }catch(e){} }
 
 // ================= 3D 장면 =================
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio||1));
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
 camera.position.set(0, 4.4, 13); camera.lookAt(0, 3.25, 0);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd9c4a0, 1.6));
-const sun = new THREE.DirectionalLight(0xfff3df, 2.2);
-sun.position.set(-5, 14, 9); sun.castShadow = true; sun.shadow.mapSize.set(1024,1024);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd9c4a0, 0.7));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.8);
+sun.position.set(-5, 14, 9); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0004;
 Object.assign(sun.shadow.camera, {left:-8,right:8,top:12,bottom:-4,near:1,far:40}); scene.add(sun);
 function resize(){
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w/h;
   // 화면이 넓으면 높이 기준 시야가 좁아지므로 가로가 잘리지 않게 보정
   camera.fov = w/h < 0.75 ? 52 : 46; camera.updateProjectionMatrix();
+  if(window.__onResize) window.__onResize(w, h);
 }
 addEventListener('resize', resize); resize();
+// ---- 배경과 환경광: 마트 그림을 장면 배경과 반사 환경으로 같이 쓴다 ----
+const bgTex = new THREE.TextureLoader().load('bg.jpg', tx => {
+  fitBg();
+  const e = tx.clone(); e.mapping = THREE.EquirectangularReflectionMapping; e.needsUpdate = true;
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(e).texture; pm.dispose();
+});
+bgTex.colorSpace = THREE.SRGBColorSpace; scene.background = bgTex; scene.environmentIntensity = 0.85;
+function fitBg(){
+  const imgA = 941/1672, scrA = innerWidth/innerHeight;
+  if(scrA < imgA){ const r = scrA/imgA; bgTex.repeat.set(r,1); bgTex.offset.set((1-r)/2,0); }
+  else { const r = imgA/scrA; bgTex.repeat.set(1,r); bgTex.offset.set(0,1-r); }
+}
+function rnd2(a,b){ return a + Math.random()*(b-a); }
 
 const world = new CANNON.World({ gravity: new CANNON.Vec3(0,-G,0) });
 world.allowSleep = true; world.broadphase = new CANNON.SAPBroadphase(world);
@@ -199,15 +222,19 @@ const jarMats = JARS.map(j=>{
     const g = x.createLinearGradient(0,0,w,0); g.addColorStop(0,j.c); g.addColorStop(.3,'#ffffff55'); g.addColorStop(.32,j.c); g.addColorStop(1,j.c); x.fillStyle = j.c; x.fillRect(0,0,w,h); x.fillStyle = g; x.globalAlpha = .9; x.fillRect(0,0,w,h); x.globalAlpha = 1;
     for(const cx of [w*0.25, w*0.75]){ x.fillStyle = '#fffdf3'; x.beginPath(); x.arc(cx,h/2,40,0,7); x.fill(); x.save(); x.translate(cx,h/2); j.d(x); x.restore(); }
   });
-  return new THREE.MeshStandardMaterial({ map:side, roughness:0.25, metalness:0.05 });
+  return new THREE.MeshPhysicalMaterial({ map:side, roughness:0.2, metalness:0, clearcoat:1, clearcoatRoughness:0.04, envMapIntensity:1.2 });
 });
-const lidMat = new THREE.MeshStandardMaterial({ color:0xe03b3b, roughness:0.4 });
+const lidMat = new THREE.MeshStandardMaterial({ color:0xe03b3b, roughness:0.28, metalness:0.55 });
 const lidTex = tex(128,128,(x,w,h)=>{ x.fillStyle='#d8343a'; x.fillRect(0,0,w,h); x.fillStyle='#fff'; for(let i=0;i<8;i++){ x.beginPath(); x.moveTo(w/2,h/2); x.arc(w/2,h/2,64,i*Math.PI/4,i*Math.PI/4+Math.PI/8); x.fill(); } });
-const lidTopMat = new THREE.MeshStandardMaterial({ map:lidTex, roughness:0.4 });
-const iceMat = new THREE.MeshStandardMaterial({ map:iceTex, roughness:0.15, metalness:0.1, transparent:true, opacity:0.95 });
-const breadMat = new THREE.MeshStandardMaterial({ map:breadTex, roughness:0.8 });
+const lidTopMat = new THREE.MeshStandardMaterial({ map:lidTex, roughness:0.3, metalness:0.45 });
+// 표면 요철 무늬 (얼음 긁힘, 상자 골판지 결)
+const iceBump = tex(256,256,(x,w,h)=>{ x.fillStyle='#808080'; x.fillRect(0,0,w,h); x.lineWidth=1.2; for(let i=0;i<60;i++){ x.strokeStyle = Math.random()<.5 ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.35)'; x.beginPath(); const px=Math.random()*w, py=Math.random()*h, a=Math.random()*Math.PI; x.moveTo(px,py); x.lineTo(px+Math.cos(a)*rnd2(10,70), py+Math.sin(a)*rnd2(10,70)); x.stroke(); } x.strokeStyle='rgba(0,0,0,.6)'; x.lineWidth=12; x.strokeRect(0,0,w,h); });
+const cardBump = tex(128,128,(x,w,h)=>{ const d = x.createImageData(w,h); for(let i=0;i<w*h;i++){ const v = 118 + Math.random()*24 + Math.sin((i%w)*0.9)*10; d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=v; d.data[i*4+3]=255; } x.putImageData(d,0,0); });
+const iceMat = new THREE.MeshPhysicalMaterial({ map:iceTex, bumpMap:iceBump, bumpScale:0.8, roughness:0.07, metalness:0, clearcoat:1, clearcoatRoughness:0.05,
+  transmission:0.35, thickness:0.9, ior:1.31, specularIntensity:1, envMapIntensity:1.3 });
+const breadMat = new THREE.MeshStandardMaterial({ map:breadTex, roughness:0.85, bumpMap:cardBump, bumpScale:1.2 });
 const ballTex = tex(256,128,(x,w,h)=>{ const cs = ['#ff4b4b','#ffd23b','#3bb3ff','#ffffff','#4bd168','#ff8a1f']; for(let i=0;i<6;i++){ x.fillStyle = cs[i]; x.fillRect(i*w/6,0,w/6+1,h); } });
-const ballMat = new THREE.MeshStandardMaterial({ map:ballTex, roughness:0.3 });
+const ballMat = new THREE.MeshPhysicalMaterial({ map:ballTex, roughness:0.25, clearcoat:1, clearcoatRoughness:0.05 });
 
 // ---- 받침대 ----
 {
@@ -239,6 +266,101 @@ const barrel = new THREE.Group(); cannon.add(barrel);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05,0.12,10,32), gold); ring.rotation.x = Math.PI/2; ring.position.y = -0.5; cannon.add(ring);
 }
 const MUZZLE = () => { const v = new THREE.Vector3(0,0,-1.7); barrel.localToWorld(v); return v; };
+
+// ---- 플라스틱, 금속 재질을 광택 있는 PBR로 ----
+scene.traverse(o => {
+  const m = o.material; if(!o.isMesh || !m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return;
+  const gold = m.color && m.color.getHex() === 0xffc21a;
+  const p = new THREE.MeshPhysicalMaterial({ color:m.color, map:m.map, roughness: gold ? 0.22 : m.roughness*0.55, metalness: gold ? 1 : m.metalness, clearcoat: gold ? 0 : 0.9, clearcoatRoughness:0.08 });
+  if(m.map && o.parent === barrel){ p.emissive = new THREE.Color(0xffc94a); p.emissiveMap = m.map; p.emissiveIntensity = 0.9; }
+  o.material = p;
+});
+const muzzleLight = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(muzzleLight);
+
+// ---- 바닥 반사 (Planar reflection) ----
+const REF_SHADER = {
+  name:'FadeReflector',
+  uniforms:{ color:{value:null}, tDiffuse:{value:null}, textureMatrix:{value:null} },
+  vertexShader:`uniform mat4 textureMatrix;
+varying vec4 vUv;
+varying vec2 vP;
+void main(){ vUv = textureMatrix * vec4(position,1.0); vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader:`uniform vec3 color;
+uniform sampler2D tDiffuse;
+varying vec4 vUv;
+varying vec2 vP;
+void main(){
+  vec4 b = texture2DProj(tDiffuse, vUv);
+  float f = 1.0 - smoothstep(1.2, 6.5, length(vP));
+  gl_FragColor = vec4(b.rgb * color, b.a * f * 0.45);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+};
+const dprR = Math.min(1.5, window.devicePixelRatio||1);
+const refl = new Reflector(new THREE.CircleGeometry(7, 48), { shader:REF_SHADER, color:0xdddddd, textureWidth:Math.round(innerWidth*dprR*0.6), textureHeight:Math.round(innerHeight*dprR*0.6), multisample:0 });
+refl.material.transparent = true; refl.material.depthWrite = false;
+refl.rotation.x = -Math.PI/2; refl.position.set(0, 0.004, 1.5); refl.renderOrder = -1; scene.add(refl);
+
+// ---- 빛줄기, 떠다니는 먼지 (Volumetric) ----
+const beamTex = tex(64,256,(x,w,h)=>{ const g = x.createLinearGradient(0,0,w,0); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(.5,'rgba(255,255,255,1)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); const v = x.createLinearGradient(0,0,0,h); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(.25,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,1)'); x.globalCompositeOperation='destination-out'; x.fillStyle=v; x.fillRect(0,0,w,h); });
+const godGroup = new THREE.Group(); scene.add(godGroup);
+const beams = [];
+[[-4.2,2.6,.16],[-1.6,1.8,.11],[1.2,2.4,.13],[3.8,1.6,.09],[0.1,3.2,.07]].forEach(([x,wd,op],i)=>{
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(wd, 15), new THREE.MeshBasicMaterial({ map:beamTex, color:0xfff0c8, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, toneMapped:false }));
+  m.position.set(x, 6.5, -3.5 - i*0.3); m.rotation.z = 0.32; godGroup.add(m); beams.push({m, op, ph:Math.random()*6});
+});
+const dotTex = tex(32,32,(x,w,h)=>{ const g = x.createRadialGradient(16,16,0,16,16,16); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); });
+const DN = 220, dpos = new Float32Array(DN*3), dvel = [];
+for(let i=0;i<DN;i++){ dpos[i*3] = rnd2(-6,6); dpos[i*3+1] = rnd2(0.3,10); dpos[i*3+2] = rnd2(-4,5); dvel.push([rnd2(-.08,.08), rnd2(.02,.12), rnd2(-.05,.05)]); }
+const dgeo = new THREE.BufferGeometry(); dgeo.setAttribute('position', new THREE.BufferAttribute(dpos,3));
+const dust = new THREE.Points(dgeo, new THREE.PointsMaterial({ size:0.07, map:dotTex, color:0xfff1cc, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false, sizeAttenuation:true }));
+scene.add(dust);
+{ const ob = refl.onBeforeRender; refl.onBeforeRender = function(r, s, c, ...rest){ const bgk = s.background; s.background = null; godGroup.visible = false; dust.visible = false; ob.call(this, r, s, c, ...rest); s.background = bgk; godGroup.visible = true; dust.visible = true; }; }
+
+// ---- 후처리: 빛 번짐 + 색 보정 (Emissive, Color grading) ----
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth/2, innerHeight/2), 0.32, 0.55, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms:{ tDiffuse:{value:null} },
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float l = dot(c, vec3(.299,.587,.114));
+  c = mix(vec3(l), c, 1.12);
+  c = (c - .5) * 1.06 + .5;
+  c *= vec3(1.035, 1.0, 0.955);
+  c += vec3(0.0, 0.012, 0.035) * (1.0 - l) * 0.6;
+  float d = distance(vUv, vec2(.5,.48));
+  c *= 1.0 - smoothstep(.42, .95, d) * .38;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`
+});
+composer.addPass(grade);
+window.__onResize = (w, h) => { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); refl.getRenderTarget().setSize(Math.round(w*dprR*0.6), Math.round(h*dprR*0.6)); fitBg(); };
+window.__onResize(innerWidth, innerHeight);
+// 폰이 버거워하면 무거운 효과부터 끈다
+const Q = { level:2, t0:0, n:0 };
+function quality(now){
+  if(Q.level === 0) return; if(!Q.t0){ Q.t0 = now; Q.n = 0; return; } Q.n++;
+  const el = now - Q.t0; if(el < 2500) return;
+  const fps = Q.n * 1000 / el; Q.t0 = now; Q.n = 0; Q.fps = fps;
+  if(fps < 38 && Q.level === 2){ Q.level = 1; refl.visible = false; iceMat.transmission = 0; iceMat.needsUpdate = true; bloom.strength = 0.25; }
+  else if(fps < 30 && Q.level === 1){ Q.level = 0; bloom.enabled = false; renderer.setPixelRatio(1); window.__onResize(innerWidth, innerHeight); }
+}
+function fxUpdate(now, dt){
+  const tt = now/1000;
+  for(const b of beams) b.m.material.opacity = b.op * (0.75 + 0.25*Math.sin(tt*0.6 + b.ph));
+  const a = dgeo.attributes.position.array;
+  for(let i=0;i<DN;i++){ a[i*3] += dvel[i][0]*dt + Math.sin(tt*0.5+i)*0.002; a[i*3+1] += dvel[i][1]*dt; a[i*3+2] += dvel[i][2]*dt; if(a[i*3+1] > 10.5){ a[i*3+1] = 0.3; a[i*3] = rnd2(-6,6); } }
+  dgeo.attributes.position.needsUpdate = true;
+  muzzleLight.intensity *= Math.pow(0.0005, dt);
+  quality(now);
+}
 
 // ---- 조준 궤적 점 ----
 const dots = []; const dotMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.9});
@@ -366,7 +488,7 @@ function shoot(){
   balls.push({ mesh, body, born:now });
   sfx.shoot(); vib(25);
   barrel.position.z = 0.35; cannon.scale.set(0.6,0.5,0.6);
-  muzzlePuff(from);
+  muzzlePuff(from); muzzleLight.position.copy(from); muzzleLight.intensity = 40;
   $('tip').style.opacity = 0;
 }
 const puffs = [];
@@ -488,7 +610,8 @@ function frame(now){
   barrel.position.z += (0 - barrel.position.z) * Math.min(1, dt*12);
   cannon.scale.lerp(new THREE.Vector3(0.55,0.55,0.55), Math.min(1, dt*10));
   if(S.state==='play' || S.state==='ending') check(now);
-  renderer.render(scene, camera);
+  fxUpdate(now, dt);
+  composer.render(dt);
   requestAnimationFrame(frame);
 }
 // 첫 화면 뒤에 1단계를 미리 깔아 둔다
@@ -496,7 +619,7 @@ buildLevel(Math.min(save.unlocked, 50)); S.state = 'menu';
 aimAt(new THREE.Vector3(0, 3.5, 0));
 $('load').style.display = 'none';
 requestAnimationFrame(frame);
-window.__game = { S, blocks, shootAt:(x,y)=>{ aimAt(aimPoint(x,y)); shoot(); }, startLevel };
+window.__game = { S, Q, blocks, shootAt:(x,y)=>{ aimAt(aimPoint(x,y)); shoot(); }, startLevel };
 </script>
 </body>
 </html>
