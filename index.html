@@ -170,7 +170,7 @@ scene.add(lamp, lamp.target);
 // 진열대 네온이 옆에서 비추는 빛
 const neonL = new THREE.PointLight(0xff3cac, 38, 14, 2); neonL.position.set(-5.5, 3.5, 0.5); scene.add(neonL);
 const neonR = new THREE.PointLight(0x2ee6ff, 38, 14, 2); neonR.position.set(5.5, 3.5, 0.5); scene.add(neonR);
-const fill = new THREE.PointLight(0xffd9a8, 22, 16, 2); fill.position.set(0, 6, 12); scene.add(fill); sun.shadow.mapSize.set(2048,2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0004;
+const fill = new THREE.PointLight(0xffd9a8, 70, 18, 2); fill.position.set(0, 5.5, 11.5); scene.add(fill); sun.shadow.mapSize.set(2048,2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0004;
 Object.assign(sun.shadow.camera, {left:-8,right:8,top:12,bottom:-4,near:1,far:40}); scene.add(sun);
 function resize(){
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w/h;
@@ -278,14 +278,14 @@ const MUZZLE = () => { const v = new THREE.Vector3(0,0,-1.7); barrel.localToWorl
 
 // ---- 받침대 아래 네온 띠 ----
 {
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(PW+0.42, 0.05, PD+0.42), new THREE.MeshStandardMaterial({ color:0x111111, emissive:0x35e8ff, emissiveIntensity:3.2 }));
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(PW+0.42, 0.05, PD+0.42), new THREE.MeshStandardMaterial({ color:0x111111, emissive:0x35e8ff, emissiveIntensity:1.5 }));
   strip.position.set(0, PT-0.3, 0); scene.add(strip);
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.035, 8, 48), new THREE.MeshStandardMaterial({ color:0x111111, emissive:0xff4fb8, emissiveIntensity:3.2 }));
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.035, 8, 48), new THREE.MeshStandardMaterial({ color:0x111111, emissive:0xff4fb8, emissiveIntensity:1.5 }));
   ring2.rotation.x = Math.PI/2; ring2.position.y = 0.36; scene.add(ring2);
 }
 // ---- 플라스틱, 금속 재질을 광택 있는 PBR로 ----
 scene.traverse(o => {
-  const m = o.material; if(!o.isMesh || !m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.emissiveIntensity > 1) return;
+  const m = o.material; if(!o.isMesh || !m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.emissiveIntensity > 1.2) return;
   const gold = m.color && m.color.getHex() === 0xffc21a;
   const p = new THREE.MeshPhysicalMaterial({ color:m.color, map:m.map, roughness: gold ? 0.22 : m.roughness*0.55, metalness: gold ? 1 : m.metalness, clearcoat: gold ? 0 : 0.9, clearcoatRoughness:0.08 });
   if(m.map && o.parent === barrel){ p.emissive = new THREE.Color(0xffc94a); p.emissiveMap = m.map; p.emissiveIntensity = 0.9; }
@@ -350,7 +350,7 @@ scene.add(dust);
 // ---- 후처리: 빛 번짐 + 색 보정 (Emissive, Color grading) ----
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth/2, innerHeight/2), 0.62, 0.6, 0.72);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth/2, innerHeight/2), 0.5, 0.55, 0.78);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
