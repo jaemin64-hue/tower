@@ -344,9 +344,9 @@ composer.addPass(grade);
 window.__onResize = (w, h) => { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); refl.getRenderTarget().setSize(Math.round(w*dprR*0.6), Math.round(h*dprR*0.6)); fitBg(); };
 window.__onResize(innerWidth, innerHeight);
 // 폰이 버거워하면 무거운 효과부터 끈다
-const Q = { level:2, t0:0, n:0 };
+const Q = { level:2, t0:0, n:0, lock: new URLSearchParams(location.search).has('hq') };
 function quality(now){
-  if(Q.level === 0) return; if(!Q.t0){ Q.t0 = now; Q.n = 0; return; } Q.n++;
+  if(Q.level === 0 || Q.lock) return; if(!Q.t0){ Q.t0 = now; Q.n = 0; return; } Q.n++;
   const el = now - Q.t0; if(el < 2500) return;
   const fps = Q.n * 1000 / el; Q.t0 = now; Q.n = 0; Q.fps = fps;
   if(fps < 38 && Q.level === 2){ Q.level = 1; refl.visible = false; iceMat.transmission = 0; iceMat.needsUpdate = true; bloom.strength = 0.25; }
@@ -494,7 +494,7 @@ function shoot(){
 const puffs = [];
 function muzzlePuff(p){
   for(let i=0;i<5;i++){
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.25,10,8), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.8}));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.25,10,8), new THREE.MeshBasicMaterial({color:0xe8e4dc, transparent:true, opacity:0.4, depthWrite:false}));
     m.position.copy(p).add(new THREE.Vector3((Math.random()-.5)*0.4, (Math.random()-.5)*0.4, -Math.random()*0.4)); scene.add(m);
     puffs.push({ m, t:0, life:0.5+Math.random()*0.3, v:new THREE.Vector3((Math.random()-.5)*1.5, Math.random()*1.5, -1-Math.random()*2) });
   }
@@ -606,7 +606,7 @@ function frame(now){
     if(now - b.born > 6000 || b.body.position.y < -3){ world.removeBody(b.body); scene.remove(b.mesh); balls.splice(i,1); } }
   for(let i=frags.length-1;i>=0;i--){ const f = frags[i]; f.mesh.position.copy(f.body.position); f.mesh.quaternion.copy(f.body.quaternion);
     const age = now - f.born; if(age > 2500){ const s = Math.max(0.01, 1 - (age-2500)/600); f.mesh.scale.setScalar(s); if(age > 3100){ world.removeBody(f.body); scene.remove(f.mesh); frags.splice(i,1); } } }
-  for(let i=puffs.length-1;i>=0;i--){ const p = puffs[i]; p.t += dt; const k = p.t/p.life; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(1 + k*2.5); p.m.material.opacity = 0.8*(1-k); if(k>=1){ scene.remove(p.m); puffs.splice(i,1); } }
+  for(let i=puffs.length-1;i>=0;i--){ const p = puffs[i]; p.t += dt; const k = p.t/p.life; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(0.6 + k*1.8); p.m.material.opacity = 0.4*(1-k); if(k>=1){ scene.remove(p.m); puffs.splice(i,1); } }
   barrel.position.z += (0 - barrel.position.z) * Math.min(1, dt*12);
   cannon.scale.lerp(new THREE.Vector3(0.55,0.55,0.55), Math.min(1, dt*10));
   if(S.state==='play' || S.state==='ending') check(now);
