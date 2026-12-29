@@ -292,7 +292,7 @@ varying vec2 vP;
 void main(){
   vec4 b = texture2DProj(tDiffuse, vUv);
   float f = 1.0 - smoothstep(1.2, 6.5, length(vP));
-  gl_FragColor = vec4(b.rgb * color, b.a * f * 0.45);
+  gl_FragColor = vec4(b.rgb * color, b.a * f * 0.6);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
@@ -306,7 +306,7 @@ refl.rotation.x = -Math.PI/2; refl.position.set(0, 0.004, 1.5); refl.renderOrder
 const beamTex = tex(64,256,(x,w,h)=>{ const g = x.createLinearGradient(0,0,w,0); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(.5,'rgba(255,255,255,1)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); const v = x.createLinearGradient(0,0,0,h); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(.25,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,1)'); x.globalCompositeOperation='destination-out'; x.fillStyle=v; x.fillRect(0,0,w,h); });
 const godGroup = new THREE.Group(); scene.add(godGroup);
 const beams = [];
-[[-4.2,2.6,.16],[-1.6,1.8,.11],[1.2,2.4,.13],[3.8,1.6,.09],[0.1,3.2,.07]].forEach(([x,wd,op],i)=>{
+[[-4.2,2.6,.3],[-1.6,1.8,.2],[1.2,2.4,.24],[3.8,1.6,.17],[0.1,3.2,.12]].forEach(([x,wd,op],i)=>{
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wd, 15), new THREE.MeshBasicMaterial({ map:beamTex, color:0xfff0c8, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, toneMapped:false }));
   m.position.set(x, 6.5, -3.5 - i*0.3); m.rotation.z = 0.32; godGroup.add(m); beams.push({m, op, ph:Math.random()*6});
 });
